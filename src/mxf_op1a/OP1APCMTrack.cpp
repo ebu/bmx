@@ -1,6 +1,7 @@
 /*
  * Copyright (C) 2010, British Broadcasting Corporation
  * All Rights Reserved.
+ * Copyright (C) 2026, Jaume Puig
  *
  * Author: Philip de Nier
  *
@@ -147,6 +148,13 @@ void OP1APCMTrack::SetChannelCount(uint32_t count)
 void OP1APCMTrack::SetLocked(bool locked)
 {
     mWaveDescriptorHelper->SetLocked(locked);
+}
+
+void OP1APCMTrack::SetAES3NonAudio(uint32_t word_length)
+{
+    // Non-PCM data is only described by the AES3 audio descriptor's channel status.
+    SetAES3Mapping(true);
+    mWaveDescriptorHelper->SetAES3NonAudio(word_length);
 }
 
 void OP1APCMTrack::SetAudioRefLevel(int8_t level)

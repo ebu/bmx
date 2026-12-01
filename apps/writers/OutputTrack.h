@@ -1,6 +1,7 @@
 /*
  * Copyright (C) 2016, British Broadcasting Corporation
  * All Rights Reserved.
+ * Copyright (C) 2026, Jaume Puig
  *
  * Author: Philip de Nier
  *
@@ -60,6 +61,7 @@ public:
     uint32_t bits_per_sample;
     uint8_t sequence_offset;
     BMX_OPT_PROP_DECL(bool, locked);
+    BMX_OPT_PROP_DECL(uint32_t, aes3_non_audio);
     BMX_OPT_PROP_DECL(int8_t, audio_ref_level);
     BMX_OPT_PROP_DECL(int8_t, dial_norm);
     BMX_OPT_PROP_DECL(mxfRational, ref_image_edit_rate);

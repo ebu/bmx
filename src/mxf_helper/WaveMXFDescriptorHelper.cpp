@@ -1,6 +1,7 @@
 /*
  * Copyright (C) 2010, British Broadcasting Corporation
  * All Rights Reserved.
+ * Copyright (C) 2026, Jaume Puig
  *
  * Author: Philip de Nier
  *
@@ -32,6 +33,8 @@
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif
+
+#include <cstring>
 
 #include <bmx/mxf_helper/WaveMXFDescriptorHelper.h>
 #include <bmx/Utils.h>
@@ -93,6 +96,7 @@ WaveMXFDescriptorHelper::WaveMXFDescriptorHelper()
     mSequenceOffset = 0;
     mUseAES3AudioDescriptor = false;
     mChannelAssignment = g_Null_UL;
+    mAES3NonAudioWordLength = 0;
 }
 
 WaveMXFDescriptorHelper::~WaveMXFDescriptorHelper()
@@ -144,6 +148,15 @@ void WaveMXFDescriptorHelper::SetChannelAssignment(mxfUL label)
     mChannelAssignment = label;
 }
 
+void WaveMXFDescriptorHelper::SetAES3NonAudio(uint32_t word_length)
+{
+    BMX_ASSERT(!mFileDescriptor);
+    BMX_CHECK_M(word_length == 16 || word_length == 20 || word_length == 24,
+                ("Invalid AES3 non-audio word length %u; expected 16, 20 or 24", word_length));
+    mAES3NonAudioWordLength = word_length;
+    mUseAES3AudioDescriptor = true;
+}
+
 FileDescriptor* WaveMXFDescriptorHelper::CreateFileDescriptor(mxfpp::HeaderMetadata *header_metadata)
 {
     if ((mFlavour & MXFDESC_RDD9_FLAVOUR) ||
@@ -178,7 +191,42 @@ void WaveMXFDescriptorHelper::UpdateFileDescriptor()
     wav_descriptor->setAvgBps(sample_size * mSamplingRate.numerator / mSamplingRate.denominator);
     if (mSequenceOffset > 0)
         wav_descriptor->setSequenceOffset(mSequenceOffset);
-    if ((mFlavour & MXFDESC_ARD_ZDF_HDF_PROFILE_FLAVOUR) &&
+    if (mAES3NonAudioWordLength > 0) {
+        // Non-PCM data such as Dolby E. Channel status (bit 0 is the least significant bit of each byte):
+        // Byte 0 (SMPTE ST 337 6.2, EBU Tech 3250 byte 0): bit 0 professional use, bit 1 non-audio, bits 2-4 '000'
+        // (emphasis not indicated, required by ST 337 for non-PCM data), bit 5 '0' (locked), bits 6-7 '01' (48 kHz):
+        // 0x83.
+        // Byte 2 (EBU Tech 3250 byte 2): bits 0-2 the maximum word length ('000' 20 bits, '001' = bit 2: 24 bits),
+        // bits 3-5 the word length within it ('100' = bit 3: 16 of 20, '101' = bits 3 and 5: 20 of 20 or 24 of 24):
+        // 16 bits 0x08, 20 bits 0x28, 24 bits 0x2c.
+        // Byte 23: CRCC, x^8 + x^4 + x^3 + x^2 + 1 preset to ones over bytes 0-22 in transmission order (bit 0
+        // first), as the examples of EBU Tech 3250 Appendix 1 give.
+        mxfAES3FixedData fixed_channel_status_data;
+        memset(&fixed_channel_status_data, 0, sizeof(fixed_channel_status_data));
+        fixed_channel_status_data.bytes[0] = 0x83;
+        if (mAES3NonAudioWordLength == 16)
+            fixed_channel_status_data.bytes[2] = 0x08;
+        else if (mAES3NonAudioWordLength == 20)
+            fixed_channel_status_data.bytes[2] = 0x28;
+        else
+            fixed_channel_status_data.bytes[2] = 0x2c;
+        uint8_t crc = 0xff;
+        for (size_t i = 0; i < 23; i++) {
+            crc ^= fixed_channel_status_data.bytes[i];
+            for (int bit = 0; bit < 8; bit++)
+                crc = (crc & 1) ? (uint8_t)((crc >> 1) ^ 0xb8) : (uint8_t)(crc >> 1);
+        }
+        fixed_channel_status_data.bytes[23] = crc;
+
+        AES3AudioDescriptor *aes3_descriptor = dynamic_cast<AES3AudioDescriptor*>(mFileDescriptor);
+        BMX_ASSERT(aes3_descriptor);
+
+        // FIXED (SMPTE ST 382 9.3.5 Table 4): the 24 bytes below are the channel status. One entry per channel.
+        for (uint32_t channel = 0; channel < (mChannelCount > 0 ? mChannelCount : 1); channel++) {
+            aes3_descriptor->appendChannelStatusMode(3);
+            aes3_descriptor->appendFixedChannelStatusData(fixed_channel_status_data);
+        }
+    } else if ((mFlavour & MXFDESC_ARD_ZDF_HDF_PROFILE_FLAVOUR) &&
         !(mFlavour & MXFDESC_ARD_ZDF_XDF_PROFILE_FLAVOUR)) { // Note: this trumps RDD9 flavour
         // Professional use, linear PCM, no emphasis, 48KHz sampling, CRCC value 60
         static const mxfAES3FixedData fixed_channel_status_data =

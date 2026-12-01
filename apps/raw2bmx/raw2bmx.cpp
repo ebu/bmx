@@ -1,6 +1,7 @@
 /*
  * Copyright (C) 2011, British Broadcasting Corporation
  * All Rights Reserved.
+ * Copyright (C) 2026, Jaume Puig
  *
  * Author: Philip de Nier
  *
@@ -209,6 +210,7 @@ struct RawInput
     Rational sampling_rate;
     uint32_t bits_per_sample;
     BMX_OPT_PROP_DECL(bool, locked);
+    BMX_OPT_PROP_DECL(uint32_t, aes3_non_audio);
     BMX_OPT_PROP_DECL(int8_t, audio_ref_level);
     BMX_OPT_PROP_DECL(int8_t, dial_norm);
     BMX_OPT_PROP_DECL(mxfRational, ref_image_edit_rate);
@@ -715,6 +717,7 @@ static void usage(const char *cmd)
     printf("  -q <bps>                Audio quantization bits per sample for raw pcm. Either 16 or 24. Default 16\n");
     printf("  --audio-chan <count>    Audio channel count for raw pcm. Default 1\n");
     printf("  --locked <bool>         Indicate whether the number of audio samples is locked to the video. Either true or false. Default not set\n");
+    printf("  --aes3-non-audio <bits> Mark the audio as non-PCM data (e.g. SMPTE ST 337 Dolby E) in an AES3 descriptor, with this maximum word length: 16, 20 or 24. OP-1A and RDD 9 only. Default not set\n");
     printf("  --audio-ref <level>     Audio reference level, number of dBm for 0VU. Default not set\n");
     printf("  --dial-norm <value>     Gain to be applied to normalize perceived loudness of the clip. Default not set\n");
     printf("  --ref-image-edit-rate <rate>     Override or set the Reference Image Edit Rate\n");
@@ -2590,6 +2593,26 @@ int main(int argc, const char** argv)
                 return 1;
             }
             BMX_OPT_PROP_MARK(input.locked, true);
+            cmdln_index++;
+            continue; // skip input reset at the end
+        }
+        else if (strcmp(argv[cmdln_index], "--aes3-non-audio") == 0)
+        {
+            if (cmdln_index + 1 >= argc)
+            {
+                usage_ref(argv[0]);
+                fprintf(stderr, "Missing argument for Option '%s'\n", argv[cmdln_index]);
+                return 1;
+            }
+            unsigned int word_length;
+            if (sscanf(argv[cmdln_index + 1], "%u", &word_length) != 1 ||
+                (word_length != 16 && word_length != 20 && word_length != 24))
+            {
+                usage_ref(argv[0]);
+                fprintf(stderr, "Invalid value '%s' for Option '%s'\n", argv[cmdln_index + 1], argv[cmdln_index]);
+                return 1;
+            }
+            BMX_OPT_PROP_SET(input.aes3_non_audio, word_length);
             cmdln_index++;
             continue; // skip input reset at the end
         }
@@ -5332,6 +5355,7 @@ int main(int argc, const char** argv)
                         output_sound_info->bits_per_sample = input->bits_per_sample;
                         output_sound_info->sequence_offset = 0;
                         BMX_OPT_PROP_COPY(output_sound_info->locked,                input->locked);
+                        BMX_OPT_PROP_COPY(output_sound_info->aes3_non_audio,        input->aes3_non_audio);
                         BMX_OPT_PROP_COPY(output_sound_info->audio_ref_level,       input->audio_ref_level);
                         BMX_OPT_PROP_COPY(output_sound_info->dial_norm,             input->dial_norm);
                         BMX_OPT_PROP_COPY(output_sound_info->ref_image_edit_rate,   input->ref_image_edit_rate);
@@ -5618,6 +5642,8 @@ int main(int argc, const char** argv)
                     clip_track->SetChannelCount(output_track->GetChannelCount());
                     if (BMX_OPT_PROP_IS_SET(output_sound_info->locked))
                         clip_track->SetLocked(output_sound_info->locked);
+                    if (BMX_OPT_PROP_IS_SET(output_sound_info->aes3_non_audio))
+                        clip_track->SetAES3NonAudio(output_sound_info->aes3_non_audio);
                     if (BMX_OPT_PROP_IS_SET(output_sound_info->audio_ref_level))
                         clip_track->SetAudioRefLevel(output_sound_info->audio_ref_level);
                     if (BMX_OPT_PROP_IS_SET(output_sound_info->dial_norm))

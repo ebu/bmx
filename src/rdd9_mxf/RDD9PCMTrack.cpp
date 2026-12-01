@@ -1,6 +1,7 @@
 /*
  * Copyright (C) 2012, British Broadcasting Corporation
  * All Rights Reserved.
+ * Copyright (C) 2026, Jaume Puig
  *
  * Author: Philip de Nier
  *
@@ -107,6 +108,11 @@ void RDD9PCMTrack::SetLocked(bool locked)
     if (!locked)
         log_warn("Audio locked is set to false; RDD9 requires audio locked true\n");
     mWaveDescriptorHelper->SetLocked(locked);
+}
+
+void RDD9PCMTrack::SetAES3NonAudio(uint32_t word_length)
+{
+    mWaveDescriptorHelper->SetAES3NonAudio(word_length);
 }
 
 void RDD9PCMTrack::SetAudioRefLevel(int8_t level)

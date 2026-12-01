@@ -1,6 +1,7 @@
 /*
  * Copyright (C) 2010, British Broadcasting Corporation
  * All Rights Reserved.
+ * Copyright (C) 2026, Jaume Puig
  *
  * Author: Philip de Nier
  *
@@ -182,6 +183,7 @@ MXFSoundTrackInfo::MXFSoundTrackInfo()
     BMX_OPT_PROP_DEFAULT(locked, false);
     BMX_OPT_PROP_DEFAULT(audio_ref_level, 0);
     BMX_OPT_PROP_DEFAULT(dial_norm, 0);
+    BMX_OPT_PROP_DEFAULT(aes3_non_audio, 0);
     d10_aes3_valid_flags = 0;
     channel_assignment = g_Null_UL;
 }
@@ -217,6 +219,7 @@ MXFTrackInfo* MXFSoundTrackInfo::Clone() const
     BMX_OPT_PROP_COPY(clone->locked,          locked);
     BMX_OPT_PROP_COPY(clone->audio_ref_level, audio_ref_level);
     BMX_OPT_PROP_COPY(clone->dial_norm,       dial_norm);
+    BMX_OPT_PROP_COPY(clone->aes3_non_audio,  aes3_non_audio);
     clone->channel_assignment   = channel_assignment;
 
     size_t i;

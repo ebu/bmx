@@ -12,6 +12,7 @@ add_executable(file_truncate
 set_source_filename(file_truncate "${CMAKE_CURRENT_LIST_DIR}" "bmx")
 
 if(NOT BMX_BUILD_LIB_ONLY AND BMX_BUILD_APPS)
+    add_subdirectory(aes3_non_audio)
     add_subdirectory(ard_zdf_hdf)
     add_subdirectory(as02)
     add_subdirectory(as10)

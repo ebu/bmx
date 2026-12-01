@@ -1,6 +1,7 @@
 /*
  * Copyright (C) 2011, British Broadcasting Corporation
  * All Rights Reserved.
+ * Copyright (C) 2026, Jaume Puig
  *
  * Author: Philip de Nier
  *
@@ -823,6 +824,37 @@ void ClipWriterTrack::SetChannelCount(uint32_t count)
         }
         case CW_WAVE_CLIP_TYPE:
             mWaveTrack->SetChannelCount(count);
+            break;
+        case CW_UNKNOWN_CLIP_TYPE:
+            BMX_ASSERT(false);
+            break;
+    }
+}
+
+void ClipWriterTrack::SetAES3NonAudio(uint32_t word_length)
+{
+    switch (mClipType)
+    {
+        case CW_OP1A_CLIP_TYPE:
+        {
+            OP1APCMTrack *pcm_track = dynamic_cast<OP1APCMTrack*>(mOP1ATrack);
+            if (pcm_track)
+                pcm_track->SetAES3NonAudio(word_length);
+            break;
+        }
+        case CW_RDD9_CLIP_TYPE:
+        {
+            RDD9PCMTrack *pcm_track = dynamic_cast<RDD9PCMTrack*>(mRDD9Track);
+            if (pcm_track)
+                pcm_track->SetAES3NonAudio(word_length);
+            break;
+        }
+        case CW_AS02_CLIP_TYPE:
+        case CW_AVID_CLIP_TYPE:
+        case CW_D10_CLIP_TYPE:
+        case CW_WAVE_CLIP_TYPE:
+            // Writing these as PCM would mislabel the data: refuse instead.
+            BMX_EXCEPTION(("AES3 non-audio is only supported for OP-1A and RDD 9 clips"));
             break;
         case CW_UNKNOWN_CLIP_TYPE:
             BMX_ASSERT(false);

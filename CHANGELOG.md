@@ -8,6 +8,8 @@
 
 * Updated documentation for working with ADM (https://github.com/ebu/bmx/pull/33)
 * Added docs/bmx_history covering the early history and development of BMX and libMXF
+* Added raw2bmx and bmxtranswrap `--aes3-non-audio <16|20|24>` to mark sound tracks as non-PCM data (e.g. SMPTE ST 337 Dolby E) in the AES3 channel status of OP-1A and RDD 9 files: Channel Status Mode FIXED, byte 0 `0x83`, byte 2 `0x08`/`0x28`/`0x2C` (SMPTE ST 337 6.2, SMPTE ST 382, EBU Tech 3250)
+* bmxtranswrap keeps an input track's AES3 non-audio mark in OP-1A and RDD 9 output; the MXF reader exposes it as `MXFSoundTrackInfo::aes3_non_audio`
 
 ### Bug fixes
 

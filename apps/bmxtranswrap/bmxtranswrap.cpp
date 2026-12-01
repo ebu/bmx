@@ -1,6 +1,7 @@
 /*
  * Copyright (C) 2011, British Broadcasting Corporation
  * All Rights Reserved.
+ * Copyright (C) 2026, Jaume Puig
  *
  * Author: Philip de Nier
  *
@@ -511,6 +512,8 @@ static void usage(const char *cmd)
     printf("                               and fix any incorrect parse info offsets and picture numbers\n");
     printf("                            1: (default) Same as 0, but remove auxiliary and padding data units and complete the sequence in each frame\n");
     printf("  --locked <bool>         Override or set flag indicating whether the number of audio samples is locked to the video. Either true or false\n");
+    printf("  --aes3-non-audio <bits> Mark every sound track as non-PCM data (e.g. SMPTE ST 337 Dolby E) in an AES3 descriptor, with this maximum word length: 16, 20 or 24. OP-1A and RDD 9 only.\n");
+    printf("                          Without it, a track keeps the AES3 non-audio mark of its input where the clip type can carry it\n");
     printf("  --audio-ref <level>     Override or set audio reference level, number of dBm for 0VU\n");
     printf("  --dial-norm <value>     Override or set gain to be applied to normalize perceived loudness of the clip\n");
     printf("  --ref-image-edit-rate <rate>     Override or set the Reference Image Edit Rate\n");
@@ -885,6 +888,7 @@ int main(int argc, const char** argv)
     BMX_OPT_PROP_DECL_DEF(Rational, user_aspect_ratio, ASPECT_RATIO_16_9);
     bool set_bs_aspect_ratio = false;
     BMX_OPT_PROP_DECL_DEF(bool, user_locked, false);
+    BMX_OPT_PROP_DECL_DEF(uint32_t, user_aes3_non_audio, 0);
     BMX_OPT_PROP_DECL_DEF(int8_t, user_audio_ref_level, 0);
     BMX_OPT_PROP_DECL_DEF(int8_t, user_dial_norm, 0);
     BMX_OPT_PROP_DECL_DEF(MXFSignalStandard, user_signal_standard, MXF_SIGNAL_STANDARD_NONE);
@@ -1486,6 +1490,25 @@ int main(int argc, const char** argv)
                 return 1;
             }
             BMX_OPT_PROP_MARK(user_locked, true);
+            cmdln_index++;
+        }
+        else if (strcmp(argv[cmdln_index], "--aes3-non-audio") == 0)
+        {
+            if (cmdln_index + 1 >= argc)
+            {
+                usage_ref(argv[0]);
+                fprintf(stderr, "Missing argument for Option '%s'\n", argv[cmdln_index]);
+                return 1;
+            }
+            unsigned int word_length;
+            if (sscanf(argv[cmdln_index + 1], "%u", &word_length) != 1 ||
+                (word_length != 16 && word_length != 20 && word_length != 24))
+            {
+                usage_ref(argv[0]);
+                fprintf(stderr, "Invalid value '%s' for Option '%s'\n", argv[cmdln_index + 1], argv[cmdln_index]);
+                return 1;
+            }
+            BMX_OPT_PROP_SET(user_aes3_non_audio, word_length);
             cmdln_index++;
         }
         else if (strcmp(argv[cmdln_index], "--audio-ref") == 0)
@@ -3976,6 +3999,7 @@ int main(int argc, const char** argv)
                             BMX_OPT_PROP_COPY(output_sound_info->locked,          input_sound_info->locked);
                             BMX_OPT_PROP_COPY(output_sound_info->audio_ref_level, input_sound_info->audio_ref_level);
                             BMX_OPT_PROP_COPY(output_sound_info->dial_norm,       input_sound_info->dial_norm);
+                            BMX_OPT_PROP_COPY(output_sound_info->aes3_non_audio,  input_sound_info->aes3_non_audio);
                         }
                     }
 
@@ -4341,6 +4365,19 @@ int main(int argc, const char** argv)
                         clip_track->SetDialNorm(user_dial_norm);
                     else if (BMX_OPT_PROP_IS_SET(output_sound_info->dial_norm))
                         clip_track->SetDialNorm(output_sound_info->dial_norm);
+                    // Non-PCM data (e.g. Dolby E): the option marks every sound track; otherwise a track keeps the mark
+                    // its input carries. Only OP-1A and RDD 9 can carry it: the option is refused for other clip
+                    // types, and an input's mark is dropped there with a warning, as before.
+                    if (BMX_OPT_PROP_IS_SET(user_aes3_non_audio)) {
+                        clip_track->SetAES3NonAudio(user_aes3_non_audio);
+                    } else if (BMX_OPT_PROP_IS_SET(output_sound_info->aes3_non_audio)) {
+                        if (clip_type == CW_OP1A_CLIP_TYPE || clip_type == CW_RDD9_CLIP_TYPE) {
+                            clip_track->SetAES3NonAudio(output_sound_info->aes3_non_audio);
+                        } else {
+                            log_warn("Input track is marked as AES3 non-audio data; the output clip type cannot carry "
+                                     "the mark and writes it as PCM\n");
+                        }
+                    }
                     if (clip_type == CW_D10_CLIP_TYPE || output_sound_info->sequence_offset)
                         clip_track->SetSequenceOffset(output_sound_info->sequence_offset);
                     if (audio_layout_mode_label != g_Null_UL)

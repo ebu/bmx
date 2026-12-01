@@ -1,6 +1,7 @@
 /*
  * Copyright (C) 2010, British Broadcasting Corporation
  * All Rights Reserved.
+ * Copyright (C) 2026, Jaume Puig
  *
  * Author: Philip de Nier
  *
@@ -2023,6 +2024,31 @@ void MXFFileReader::ProcessSoundDescriptor(FileDescriptor *file_descriptor, MXFS
         BMX_OPT_PROP_SET(sound_track_info->audio_ref_level, sound_descriptor->getAudioRefLevel());
     if (sound_descriptor->haveDialNorm())
         BMX_OPT_PROP_SET(sound_track_info->dial_norm, sound_descriptor->getDialNorm());
+
+    // Non-PCM data (SMPTE ST 382, ST 337 6.2): the first fixed channel status says professional use (byte 0 bit 0)
+    // and non-audio (byte 0 bit 1). The word length comes from byte 2 (EBU Tech 3250): bits 0-2 '001' (bit 2) give a
+    // 24-bit maximum, otherwise 20; bits 3-5 give the length within it, '000' (not indicated) meaning the maximum.
+    AES3AudioDescriptor *aes3_descriptor = dynamic_cast<AES3AudioDescriptor*>(file_descriptor);
+    if (aes3_descriptor && aes3_descriptor->haveFixedChannelStatusData()) {
+        vector<mxfAES3FixedData> fixed_data = aes3_descriptor->getFixedChannelStatusData();
+        if (!fixed_data.empty() && (fixed_data[0].bytes[0] & 0x03) == 0x03) {
+            uint8_t byte2 = fixed_data[0].bytes[2];
+            uint32_t maximum = ((byte2 & 0x07) == 0x04) ? 24 : 20;
+            // Bits 3, 4, 5 in the order EBU Tech 3250 writes them ("bit 3 4 5"): '001' maximum - 1, '010' - 2,
+            // '011' - 3, '100' - 4 (20 of 24, 16 of 20), '101' the maximum.
+            uint32_t code = ((byte2 >> 3) & 1) << 2 | ((byte2 >> 4) & 1) << 1 | ((byte2 >> 5) & 1);
+            uint32_t word_length = maximum;
+            switch (code)
+            {
+                case 1: word_length = maximum - 1; break; // '001'
+                case 2: word_length = maximum - 2; break; // '010'
+                case 3: word_length = maximum - 3; break; // '011'
+                case 4: word_length = maximum - 4; break; // '100'
+                default: break;                           // '000' not indicated, '101' the maximum, others reserved
+            }
+            BMX_OPT_PROP_SET(sound_track_info->aes3_non_audio, word_length);
+        }
+    }
 
     WaveAudioDescriptor *wave_descriptor = dynamic_cast<WaveAudioDescriptor*>(file_descriptor);
     if (wave_descriptor) {
