@@ -1,6 +1,7 @@
 /*
  * Copyright (C) 2011, British Broadcasting Corporation
  * All Rights Reserved.
+ * Copyright (C) 2026, Jaume Puig
  *
  * Author: Philip de Nier
  *
@@ -3219,7 +3220,17 @@ int main(int argc, const char** argv)
             }
             else
             {
-                if (input_track_info->edit_rate != frame_rate) {
+                // In a group, PCM sound at the clip edit rate divided by an integer is split into clip edit units
+                // by the group reader (e.g. 25 Hz sound with 50 Hz pictures).
+                bool split_sound = false;
+                if (use_group_reader && input_essence_type == WAVE_PCM && input_track_info->edit_rate != frame_rate &&
+                    input_track_info->edit_rate.numerator > 0 && input_track_info->edit_rate.denominator > 0)
+                {
+                    int64_t numerator = (int64_t)frame_rate.numerator * input_track_info->edit_rate.denominator;
+                    int64_t denominator = (int64_t)frame_rate.denominator * input_track_info->edit_rate.numerator;
+                    split_sound = (numerator % denominator == 0 && numerator / denominator > 1);
+                }
+                if (input_track_info->edit_rate != frame_rate && !split_sound) {
                     log_warn("Track %" PRIszt " (essence type '%s') edit rate %d/%d does not equals clip edit rate %d/%d\n",
                              i,
                              essence_type_to_string(input_essence_type),

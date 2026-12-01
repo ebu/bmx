@@ -1,6 +1,7 @@
 /*
  * Copyright (C) 2011, British Broadcasting Corporation
  * All Rights Reserved.
+ * Copyright (C) 2026, Jaume Puig
  *
  * Author: Philip de Nier
  *
@@ -35,6 +36,8 @@
 
 #define __STDC_LIMIT_MACROS
 
+#include <cstring>
+
 #include <algorithm>
 #include <set>
 
@@ -50,10 +53,24 @@ using namespace mxfpp;
 
 
 
-#define CONVERT_GROUP_DUR(dur)   convert_duration_higher(dur, mSampleSequences[i], mSampleSequenceSizes[i])
-#define CONVERT_MEMBER_DUR(dur)  convert_duration_lower(dur, mSampleSequences[i], mSampleSequenceSizes[i])
-#define CONVERT_GROUP_POS(pos)   convert_position_higher(pos, mSampleSequences[i], mSampleSequenceSizes[i])
-#define CONVERT_MEMBER_POS(pos)  convert_position_lower(pos, mSampleSequences[i], mSampleSequenceSizes[i])
+#define CONVERT_GROUP_DUR(dur)   ToMemberEnd(i, dur)
+#define CONVERT_MEMBER_DUR(dur)  ToGroupDuration(i, dur)
+#define CONVERT_GROUP_POS(pos)   ToMemberPosition(i, pos)
+#define CONVERT_MEMBER_POS(pos)  ToGroupPosition(i, pos)
+
+
+static int64_t floor_div(int64_t value, int64_t divisor)
+{
+    int64_t quotient = value / divisor;
+    if ((value % divisor != 0) && ((value < 0) != (divisor < 0)))
+        quotient--;
+    return quotient;
+}
+
+static int64_t ceil_div(int64_t value, int64_t divisor)
+{
+    return - floor_div(- value, divisor);
+}
 
 
 typedef struct
@@ -159,6 +176,40 @@ bool MXFGroupReader::Finalize()
         }
         BMX_CHECK(mEditRate.numerator != 0);
 
+        // When every lowest-rate member holds only frame-wrapped PCM sound and every other member runs at one
+        // higher rate that is an integer multiple of it (e.g. 25 Hz sound with 50 Hz pictures), the group runs at
+        // the higher rate: frame-wrapped pictures cannot be read in parts, but sound frames can be split.
+        mSplitFactors.assign(mReaders.size(), 1);
+        {
+            Rational higher_rate = mEditRate;
+            bool can_split = true;
+            for (i = 0; i < mReaders.size() && can_split; i++) {
+                Rational rate = mReaders[i]->GetEditRate();
+                if (rate == mEditRate) {
+                    can_split = CanSplitMember(mReaders[i]);
+                } else if (higher_rate == mEditRate) {
+                    higher_rate = rate;
+                } else if (rate != higher_rate) {
+                    can_split = false;
+                }
+            }
+            if (can_split && higher_rate != mEditRate) {
+                int64_t numerator = (int64_t)higher_rate.numerator * mEditRate.denominator;
+                int64_t denominator = (int64_t)higher_rate.denominator * mEditRate.numerator;
+                if (numerator % denominator == 0 && numerator / denominator > 1 && numerator / denominator < 256) {
+                    uint32_t factor = (uint32_t)(numerator / denominator);
+                    for (i = 0; i < mReaders.size(); i++) {
+                        if (mReaders[i]->GetEditRate() == mEditRate)
+                            mSplitFactors[i] = factor;
+                    }
+                    log_debug("Group edit rate %d/%d: sound members at %d/%d are split %u ways\n",
+                              higher_rate.numerator, higher_rate.denominator,
+                              mEditRate.numerator, mEditRate.denominator, factor);
+                    mEditRate = higher_rate;
+                }
+            }
+        }
+
 
         // create temporary group track readers and sort according to material package, data kind, track number and track id
         vector<GroupTrackReader> group_track_readers;
@@ -182,6 +233,13 @@ bool MXFGroupReader::Finalize()
         // are read for each group sample. They are also used for converting position and durations
         for (i = 0; i < mReaders.size(); i++) {
             vector<uint32_t> sample_sequence;
+            if (mSplitFactors[i] > 1) {
+                // positions and durations of a split member are converted with its factor
+                sample_sequence.push_back(1);
+                mSampleSequences.push_back(sample_sequence);
+                mSampleSequenceSizes.push_back(1);
+                continue;
+            }
             if (!get_sample_sequence(mEditRate, mReaders[i]->GetEditRate(), &sample_sequence)) {
                 mxfRational member_edit_rate = mReaders[i]->GetEditRate();
                 log_error("Incompatible group edit rate (%d/%d) and member edit rate (%d/%d)\n",
@@ -292,6 +350,7 @@ bool MXFGroupReader::Finalize()
 
         mSampleSequences.clear();
         mSampleSequenceSizes.clear();
+        mSplitFactors.clear();
         mDuration = 0;
 
         return false;
@@ -407,6 +466,38 @@ uint32_t MXFGroupReader::Read(uint32_t num_samples, bool is_top)
         for (i = 0; i < mReaders.size(); i++) {
             if (!mReaders[i]->IsEnabled())
                 continue;
+
+            if (mSplitFactors[i] > 1) {
+                // Read the member frames that start in this group range and split them; the parts of a frame
+                // read earlier are already in the frame buffers.
+                int64_t factor = mSplitFactors[i];
+                int64_t member_next = ceil_div(current_position, factor);
+                int64_t member_end = ceil_div(current_position + num_samples, factor);
+                if (mReaders[i]->GetPosition() != member_next)
+                    mReaders[i]->Seek(member_next);
+                uint32_t member_num_samples = (uint32_t)(member_end - member_next);
+                uint32_t member_num_read = 0;
+                if (member_num_samples > 0) {
+                    vector<size_t> frames_before;
+                    size_t t;
+                    for (t = 0; t < mReaders[i]->GetNumTrackReaders(); t++) {
+                        MXFTrackReader *track_reader = mReaders[i]->GetTrackReader(t);
+                        frames_before.push_back(track_reader->IsEnabled() ?
+                                                    track_reader->GetMXFFrameBuffer()->GetNumFrames() : 0);
+                    }
+                    member_num_read = mReaders[i]->Read(member_num_samples, false);
+                    if (member_num_read < member_num_samples && mReaders[i]->ReadError())
+                        throw BMXException(mReaders[i]->ReadErrorMessage());
+                    SplitMemberFrames(i, member_next * factor, frames_before);
+                }
+                int64_t group_end = (member_next + member_num_read) * factor;
+                if (member_num_read == member_num_samples || group_end > current_position + num_samples)
+                    group_end = current_position + num_samples;
+                uint32_t group_num_read = group_end > current_position ? (uint32_t)(group_end - current_position) : 0;
+                if (group_num_read > max_read_num_samples)
+                    max_read_num_samples = group_num_read;
+                continue;
+            }
 
             int64_t member_current_position = CONVERT_GROUP_POS(current_position);
 
@@ -720,6 +811,119 @@ void MXFGroupReader::AbortRead()
     for (i = 0; i < mTrackReaders.size(); i++) {
         if (mTrackReaders[i]->IsEnabled())
             mTrackReaders[i]->GetMXFFrameBuffer()->AbortRead();
+    }
+}
+
+int64_t MXFGroupReader::ToMemberPosition(size_t index, int64_t group_position) const
+{
+    if (mSplitFactors[index] > 1)
+        return floor_div(group_position, mSplitFactors[index]);
+    return convert_position_higher(group_position, mSampleSequences[index], mSampleSequenceSizes[index]);
+}
+
+int64_t MXFGroupReader::ToMemberEnd(size_t index, int64_t group_end) const
+{
+    if (mSplitFactors[index] > 1)
+        return ceil_div(group_end, mSplitFactors[index]);
+    return convert_duration_higher(group_end, mSampleSequences[index], mSampleSequenceSizes[index]);
+}
+
+int64_t MXFGroupReader::ToGroupPosition(size_t index, int64_t member_position) const
+{
+    if (mSplitFactors[index] > 1)
+        return member_position * mSplitFactors[index];
+    return convert_position_lower(member_position, mSampleSequences[index], mSampleSequenceSizes[index]);
+}
+
+int64_t MXFGroupReader::ToGroupDuration(size_t index, int64_t member_duration) const
+{
+    if (mSplitFactors[index] > 1)
+        return member_duration < 0 ? member_duration : member_duration * mSplitFactors[index];
+    return convert_duration_lower(member_duration, mSampleSequences[index], mSampleSequenceSizes[index]);
+}
+
+bool MXFGroupReader::CanSplitMember(MXFReader *reader) const
+{
+    // Only a file of frame-wrapped 48 kHz PCM sound with no precharge or rollout.
+    MXFFileReader *file_reader = dynamic_cast<MXFFileReader*>(reader);
+    if (!file_reader || file_reader->IsClipWrapped() || reader->GetNumTrackReaders() == 0)
+        return false;
+    if (reader->GetMaxPrecharge(0, false) != 0 || reader->GetMaxRollout(reader->GetDuration() - 1, false) != 0)
+        return false;
+    size_t t;
+    for (t = 0; t < reader->GetNumTrackReaders(); t++) {
+        const MXFSoundTrackInfo *sound_info =
+            dynamic_cast<const MXFSoundTrackInfo*>(reader->GetTrackReader(t)->GetTrackInfo());
+        if (!sound_info || sound_info->essence_type != WAVE_PCM || sound_info->block_align == 0 ||
+            sound_info->sampling_rate != SAMPLING_RATE_48K)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+void MXFGroupReader::SplitMemberFrames(size_t index, int64_t group_position, const vector<size_t> &frames_before)
+{
+    // The group's 48 kHz sample sequence gives the samples of each part; the sum over a member frame matches the
+    // member's own sequence when the sequences start together (e.g. 1602 = 801 + 801, 1601 = 800 + 801 at 59.94).
+    vector<uint32_t> sequence;
+    BMX_CHECK(get_sample_sequence(mEditRate, SAMPLING_RATE_48K, &sequence) && !sequence.empty());
+    uint32_t factor = mSplitFactors[index];
+
+    MXFReader *reader = mReaders[index];
+    size_t t;
+    for (t = 0; t < reader->GetNumTrackReaders(); t++) {
+        MXFTrackReader *track_reader = reader->GetTrackReader(t);
+        if (!track_reader->IsEnabled())
+            continue;
+        const MXFSoundTrackInfo *sound_info = dynamic_cast<const MXFSoundTrackInfo*>(track_reader->GetTrackInfo());
+        BMX_ASSERT(sound_info);
+        uint32_t block_align = sound_info->block_align;
+
+        // Keep the frames that were queued before this read; split the ones it added.
+        FrameBuffer *buffer = track_reader->GetMXFFrameBuffer();
+        size_t total = buffer->GetNumFrames();
+        vector<Frame*> frames;
+        size_t f;
+        for (f = 0; f < total; f++)
+            frames.push_back(buffer->GetLastFrame(true));
+        int64_t position = group_position;
+        for (f = 0; f < frames.size(); f++) {
+            if (f < frames_before[t]) {
+                buffer->PushFrame(frames[f]);
+                continue;
+            }
+            Frame *frame = frames[f];
+            uint32_t frame_samples = frame->GetSize() / block_align;
+            uint32_t offset = 0;
+            uint32_t part;
+            for (part = 0; part < factor; part++, position++) {
+                uint32_t wanted = sequence[(size_t)(position % (int64_t)sequence.size())];
+                uint32_t samples = wanted;
+                if (offset + samples > frame_samples)
+                    samples = frame_samples > offset ? frame_samples - offset : 0;
+                if (part + 1 == factor && offset + samples != frame_samples) {
+                    log_warn("Sound frame of %u samples does not split into %u group frames of the %d/%d sequence\n",
+                             frame_samples, factor, mEditRate.numerator, mEditRate.denominator);
+                }
+
+                Frame *split_frame = frame->Clone();
+                split_frame->SetSize(0);
+                if (samples > 0) {
+                    split_frame->Grow(samples * block_align);
+                    memcpy(split_frame->GetBytesAvailable(), frame->GetBytes() + offset * block_align,
+                           samples * block_align);
+                    split_frame->IncrementSize(samples * block_align);
+                }
+                split_frame->num_samples         = samples;
+                split_frame->request_num_samples = wanted;
+                split_frame->first_sample_offset = 0;
+                buffer->PushFrame(split_frame);
+                offset += samples;
+            }
+            delete frame;
+        }
     }
 }
 

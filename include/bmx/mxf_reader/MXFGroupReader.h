@@ -1,6 +1,7 @@
 /*
  * Copyright (C) 2011, British Broadcasting Corporation
  * All Rights Reserved.
+ * Copyright (C) 2026, Jaume Puig
  *
  * Author: Philip de Nier
  *
@@ -104,6 +105,17 @@ private:
     void CompleteRead();
     void AbortRead();
 
+    // A member whose edit rate is the group edit rate divided by an integer factor greater than 1 (a member of
+    // frame-wrapped PCM sound only, e.g. 25 Hz sound in a group with 50 Hz pictures) is read one member edit unit
+    // per factor group edit units, and each sound frame is split into factor frames following the group's sample
+    // sequence. These convert between group and member positions for such members.
+    int64_t ToMemberPosition(size_t index, int64_t group_position) const;
+    int64_t ToMemberEnd(size_t index, int64_t group_end) const;
+    int64_t ToGroupPosition(size_t index, int64_t member_position) const;
+    int64_t ToGroupDuration(size_t index, int64_t member_duration) const;
+    bool CanSplitMember(MXFReader *reader) const;
+    void SplitMemberFrames(size_t index, int64_t group_position, const std::vector<size_t> &frames_before);
+
 private:
     bool mEmptyFrames;
     bool mEmptyFramesSet;
@@ -118,6 +130,7 @@ private:
 
     std::vector<std::vector<uint32_t> > mSampleSequences;
     std::vector<int64_t> mSampleSequenceSizes;
+    std::vector<uint32_t> mSplitFactors;  // 1, or the factor of a split sound member
 };
 
 

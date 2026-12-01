@@ -8,6 +8,7 @@
 
 * Updated documentation for working with ADM (https://github.com/ebu/bmx/pull/33)
 * Added docs/bmx_history covering the early history and development of BMX and libMXF
+* The group reader (bmxtranswrap `--group`) runs at the picture rate when the lower-rate members hold only frame-wrapped PCM sound at an integer fraction of it (e.g. 25 Hz sound with 50p video), splitting each sound frame; before, the clip took the sound rate and dropped the video
 
 ### Bug fixes
 
