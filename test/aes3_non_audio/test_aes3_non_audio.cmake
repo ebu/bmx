@@ -97,6 +97,47 @@ elseif(AES3_TEST STREQUAL "bmxtranswrap")
     status_pattern(24 status24)
     expect_count(${prefix}_all.mxf "${status24}" 2 "24-bit non-audio channel status on every track")
 
+elseif(AES3_TEST STREQUAL "sound_coding")
+    # --sound-coding writes Sound Essence Coding (local tag 3D06, 16 bytes) in OP-1A only: RDD 9 has no such property
+    # (RDD 9 section 7), and bmxtranswrap does not copy it.
+    set(label "060e2b34040101010402020203021c00")
+    set(coding "3d060010${label}")
+    run_command(${RAW2BMX} --regtest -t op1a -f 25 -o ${prefix}_op1a.mxf
+        -q 24 --pcm ${prefix}_audio
+        -q 24 --aes3-non-audio 20 --sound-coding urn:smpte:ul:060e2b34.04010101.04020202.03021c00 --pcm ${prefix}_audio
+    )
+    expect_count(${prefix}_op1a.mxf "${coding}" 1 "Sound Essence Coding in OP-1A")
+
+    run_command(${CREATE_TEST_ESSENCE} -t 14 -d 24 ${prefix}_video)
+    run_command(${RAW2BMX} --regtest -t rdd9 -f 25 -o ${prefix}_rdd9.mxf
+        --mpeg2lg_422p_hl_1080i ${prefix}_video
+        -q 24 --pcm ${prefix}_audio
+        -q 24 --pcm ${prefix}_audio
+        -q 24 --aes3-non-audio 20 --sound-coding urn:smpte:ul:060e2b34.04010101.04020202.03021c00 --pcm ${prefix}_audio
+        -q 24 --aes3-non-audio 20 --sound-coding urn:smpte:ul:060e2b34.04010101.04020202.03021c00 --pcm ${prefix}_audio
+    )
+    expect_count(${prefix}_rdd9.mxf "${label}" 0 "Sound Essence Coding in RDD 9")
+
+    run_command(${BMXTRANSWRAP} --regtest -t op1a -o ${prefix}_rewrapped.mxf ${prefix}_op1a.mxf)
+    expect_count(${prefix}_rewrapped.mxf "${label}" 0 "Sound Essence Coding after bmxtranswrap")
+    status_pattern(20 status)
+    expect_count(${prefix}_rewrapped.mxf "${status}" 1 "20-bit non-audio channel status after bmxtranswrap")
+
+    # The labelled track still reads as PCM sound.
+    execute_process(COMMAND ${MXF2RAW} -i ${prefix}_op1a.mxf
+        OUTPUT_VARIABLE info
+        ERROR_VARIABLE info_err
+        RESULT_VARIABLE ret
+    )
+    if(NOT ret EQUAL 0 OR NOT info_err STREQUAL "")
+        message(FATAL_ERROR "mxf2raw failed or warned (${ret}): ${info_err}")
+    endif()
+    string(REGEX MATCHALL "essence_type *: WAVE_PCM" sounds "${info}")
+    list(LENGTH sounds num_sounds)
+    if(NOT num_sounds EQUAL 2)
+        message(FATAL_ERROR "the labelled file has ${num_sounds} PCM sound tracks, 2 expected")
+    endif()
+
 else()
     message(FATAL_ERROR "unknown test ${AES3_TEST}")
 endif()

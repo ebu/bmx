@@ -64,6 +64,9 @@ public:
     // Non-PCM data (e.g. SMPTE ST 337 Dolby E) in an AES3 audio descriptor: the fixed channel status is
     // professional, non-audio, 48 kHz, with the given maximum word length (16, 20 or 24 bits). Default not set.
     void SetAES3NonAudio(uint32_t word_length);
+    // Sound Essence Coding (SMPTE ST 382 7.2.1), e.g. the Dolby E label for SMPTE ST 337 data. Not written with the
+    // RDD 9 flavour, whose descriptor has no such property (RDD 9 section 7). Default not set.
+    void SetSoundEssenceCoding(mxfUL label);
 
     virtual mxfpp::FileDescriptor* CreateFileDescriptor(mxfpp::HeaderMetadata *header_metadata);
     virtual void UpdateFileDescriptor();
@@ -81,6 +84,7 @@ private:
     bool mUseAES3AudioDescriptor;
     mxfUL mChannelAssignment;
     uint32_t mAES3NonAudioWordLength;
+    mxfUL mSoundEssenceCoding;
 };
 
 

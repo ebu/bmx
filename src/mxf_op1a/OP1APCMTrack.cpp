@@ -157,6 +157,11 @@ void OP1APCMTrack::SetAES3NonAudio(uint32_t word_length)
     mWaveDescriptorHelper->SetAES3NonAudio(word_length);
 }
 
+void OP1APCMTrack::SetSoundEssenceCoding(mxfUL label)
+{
+    mWaveDescriptorHelper->SetSoundEssenceCoding(label);
+}
+
 void OP1APCMTrack::SetAudioRefLevel(int8_t level)
 {
     mWaveDescriptorHelper->SetAudioRefLevel(level);

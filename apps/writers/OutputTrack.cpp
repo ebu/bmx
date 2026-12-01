@@ -55,6 +55,7 @@ OutputTrackSoundInfo::OutputTrackSoundInfo()
     sequence_offset = 0;
     BMX_OPT_PROP_DEFAULT(locked, false);
     BMX_OPT_PROP_DEFAULT(aes3_non_audio, 0);
+    BMX_OPT_PROP_DEFAULT(sound_coding, g_Null_UL);
     BMX_OPT_PROP_DEFAULT(audio_ref_level, 0);
     BMX_OPT_PROP_DEFAULT(dial_norm, 0);
     BMX_OPT_PROP_DEFAULT(ref_image_edit_rate, g_Null_Rational);
@@ -68,6 +69,7 @@ void OutputTrackSoundInfo::Copy(const OutputTrackSoundInfo &from)
     sequence_offset = from.sequence_offset;
     BMX_OPT_PROP_COPY(locked,                from.locked);
     BMX_OPT_PROP_COPY(aes3_non_audio,        from.aes3_non_audio);
+    BMX_OPT_PROP_COPY(sound_coding,          from.sound_coding);
     BMX_OPT_PROP_COPY(audio_ref_level,       from.audio_ref_level);
     BMX_OPT_PROP_COPY(dial_norm,             from.dial_norm);
     BMX_OPT_PROP_COPY(ref_image_edit_rate,   from.ref_image_edit_rate);

@@ -97,6 +97,7 @@ WaveMXFDescriptorHelper::WaveMXFDescriptorHelper()
     mUseAES3AudioDescriptor = false;
     mChannelAssignment = g_Null_UL;
     mAES3NonAudioWordLength = 0;
+    mSoundEssenceCoding = g_Null_UL;
 }
 
 WaveMXFDescriptorHelper::~WaveMXFDescriptorHelper()
@@ -157,6 +158,11 @@ void WaveMXFDescriptorHelper::SetAES3NonAudio(uint32_t word_length)
     mUseAES3AudioDescriptor = true;
 }
 
+void WaveMXFDescriptorHelper::SetSoundEssenceCoding(mxfUL label)
+{
+    mSoundEssenceCoding = label;
+}
+
 FileDescriptor* WaveMXFDescriptorHelper::CreateFileDescriptor(mxfpp::HeaderMetadata *header_metadata)
 {
     if ((mFlavour & MXFDESC_RDD9_FLAVOUR) ||
@@ -185,6 +191,8 @@ void WaveMXFDescriptorHelper::UpdateFileDescriptor()
         wav_descriptor->setSoundEssenceCompression(MXF_CMDEF_L(ST382_UNC_SOUND));
     else if ((mFlavour & MXFDESC_ARD_ZDF_HDF_PROFILE_FLAVOUR))
         wav_descriptor->setSoundEssenceCompression(MXF_CMDEF_L(UNDEFINED_SOUND));
+    if (mSoundEssenceCoding != g_Null_UL && !(mFlavour & MXFDESC_RDD9_FLAVOUR))
+        wav_descriptor->setSoundEssenceCompression(mSoundEssenceCoding);
     if (mChannelAssignment != g_Null_UL)
         wav_descriptor->setChannelAssignment(mChannelAssignment);
     wav_descriptor->setBlockAlign(sample_size);
