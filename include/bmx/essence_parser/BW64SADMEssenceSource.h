@@ -2,10 +2,7 @@
  * Copyright (C) 2026, Dolby Laboratories, Inc
  * All Rights Reserved.
  *
- * Reads a BW64 file (Recommendation ITU-R BS.2088) carrying Serial ADM (S-ADM)
- * metadata in the <sxml> chunk and PCM audio in the <data> chunk, and presents
- * the data as an ST 2127-1 MGA frame bitstream so that the existing
- * SADMEssenceParser / MGA sound essence pipeline can consume it unchanged.
+ * Author: James Cowdery
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -15,7 +12,7 @@
  *     * Redistributions in binary form must reproduce the above copyright
  *       notice, this list of conditions and the following disclaimer in the
  *       documentation and/or other materials provided with the distribution.
- *     * Neither the name of the copyright holder nor the names of its
+ *     * Neither the name of Dolby Laboratories nor the names of its
  *       contributors may be used to endorse or promote products derived
  *       from this software without specific prior written permission.
  *
@@ -24,6 +21,12 @@
  * COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DAMAGES ARISING IN ANY WAY
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
  * DAMAGE.
+ */
+
+/* Reads a BW64 file (Recommendation ITU-R BS.2088) carrying Serial ADM (S-ADM)
+ * metadata in the <sxml> chunk and PCM audio in the <data> chunk, and presents
+ * the data as an ST 2127-1 MGA frame bitstream so that the existing
+ * SADMEssenceParser / MGA sound essence pipeline can consume it unchanged.
  */
 
 #ifndef BMX_BW64_SADM_ESSENCE_SOURCE_H_

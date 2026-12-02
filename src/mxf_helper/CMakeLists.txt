@@ -17,6 +17,7 @@ list(APPEND bmx_sources
     mxf_helper/MXFMCALabelHelper.cpp
     mxf_helper/PictureMXFDescriptorHelper.cpp
     mxf_helper/RDD36MXFDescriptorHelper.cpp
+    mxf_helper/SADMDescriptorHelper.cpp
     mxf_helper/SoundMXFDescriptorHelper.cpp
     mxf_helper/TimedTextMXFDescriptorHelper.cpp
     mxf_helper/TimedTextMXFResourceProvider.cpp
@@ -28,7 +29,6 @@ list(APPEND bmx_sources
     mxf_helper/VC2MXFDescriptorHelper.cpp
     mxf_helper/VC3MXFDescriptorHelper.cpp
     mxf_helper/WaveMXFDescriptorHelper.cpp
-    mxf_helper/SADMDescriptorHelper.cpp
 )
 
 set(bmx_sources ${bmx_sources} PARENT_SCOPE)

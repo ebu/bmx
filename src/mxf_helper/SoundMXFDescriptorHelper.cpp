@@ -33,10 +33,10 @@
 #include "config.h"
 #endif
 
-#include <bmx/mxf_helper/SoundMXFDescriptorHelper.h>
-#include <bmx/mxf_helper/WaveMXFDescriptorHelper.h>
 #include <bmx/mxf_helper/MGAMXFDescriptorHelper.h>
 #include <bmx/mxf_helper/SADMDescriptorHelper.h>
+#include <bmx/mxf_helper/SoundMXFDescriptorHelper.h>
+#include <bmx/mxf_helper/WaveMXFDescriptorHelper.h>
 #include <bmx/BMXTypes.h>
 #include <bmx/Utils.h>
 #include <bmx/BMXException.h>

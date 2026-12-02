@@ -47,10 +47,10 @@
 #include <bmx/mxf_op1a/OP1APCMTrack.h>
 #include <bmx/mxf_op1a/OP1ADataTrack.h>
 #include <bmx/mxf_op1a/OP1ARDD36Track.h>
+#include <bmx/mxf_op1a/OP1ASADMTrack.h>
 #include <bmx/mxf_op1a/OP1AVC2Track.h>
 #include <bmx/mxf_op1a/OP1AXMLTrack.h>
 #include <bmx/mxf_op1a/OP1ATimedTextTrack.h>
-#include <bmx/mxf_op1a/OP1ASADMTrack.h>
 #include <bmx/avid_mxf/AvidPictureTrack.h>
 #include <bmx/avid_mxf/AvidDVTrack.h>
 #include <bmx/avid_mxf/AvidD10Track.h>

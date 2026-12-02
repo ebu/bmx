@@ -1,6 +1,6 @@
 # Reference files compared by the test: normalise to LF
-info_1.xml.bin text eol=lf
-test_1.md5 text eol=lf
+info_*.xml.bin text eol=lf
+test_*.md5 text eol=lf
 
 # Input test vectors: preserve exact bytes (they determine the output checksum)
-test_1_bw64/*.wav binary
+test_*_bw64/*.wav binary

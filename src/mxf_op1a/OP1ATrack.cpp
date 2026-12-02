@@ -53,8 +53,8 @@
 #include <bmx/mxf_op1a/OP1ARDD36Track.h>
 #include <bmx/mxf_op1a/OP1AJPEG2000Track.h>
 #include <bmx/mxf_op1a/OP1AJPEGXSTrack.h>
-#include <bmx/mxf_op1a/OP1ATimedTextTrack.h>
 #include <bmx/mxf_op1a/OP1ASADMTrack.h>
+#include <bmx/mxf_op1a/OP1ATimedTextTrack.h>
 #include <bmx/MXFUtils.h>
 #include <bmx/Utils.h>
 #include <bmx/BMXException.h>

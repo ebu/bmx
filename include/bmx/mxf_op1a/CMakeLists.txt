@@ -14,6 +14,7 @@ list(APPEND bmx_headers
     bmx/mxf_op1a/OP1APCMTrack.h
     bmx/mxf_op1a/OP1APictureTrack.h
     bmx/mxf_op1a/OP1ARDD36Track.h
+    bmx/mxf_op1a/OP1ASADMTrack.h
     bmx/mxf_op1a/OP1ATimedTextTrack.h
     bmx/mxf_op1a/OP1ATrack.h
     bmx/mxf_op1a/OP1AUncTrack.h
@@ -21,7 +22,6 @@ list(APPEND bmx_headers
     bmx/mxf_op1a/OP1AVC2Track.h
     bmx/mxf_op1a/OP1AVC3Track.h
     bmx/mxf_op1a/OP1AXMLTrack.h
-    bmx/mxf_op1a/OP1ASADMTrack.h
 )
 
 set(bmx_headers ${bmx_headers} PARENT_SCOPE)
