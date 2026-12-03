@@ -46,6 +46,8 @@ The following formats are supported:
   * Support for the ADMAudioMetadataSubDescriptor
   * Support for the "Audio Labeling Framework for ADM-described Content" including the ADMSoundfieldGroupLabelSubDescriptor, the ADMSoundfield label, and signalling in the Channel Assignment audio descriptor property
 
+`raw2bmx --wave` detects BW64 S-ADM input when the Wave file contains an `<sxml>` chunk and processes it as Serial ADM essence. Other Wave files, including BW64 files carrying `<axml>` or `<bxml>` chunks, continue to be processed as PCM audio. Use `--adm-wave-chunk` to transfer an ADM chunk with ADM signalling, or `--wave-chunks` to transfer it as a generic Wave chunk.
+
 The I/O combinations supported by `bmx` tools are:
 
 |                   | Output (Component) | Output (Wave) | Output (MXF) |

@@ -871,11 +871,10 @@ static void usage(const char *cmd)
     printf("  --vc3_1080p_1259 <name> Raw VC3/DNxHD 1920x1080p 85 Mbps input file\n");
     printf("  --vc3_1080i_1260 <name> Raw VC3/DNxHD 1920x1080i 85 Mbps input file\n");
     printf("  --pcm <name>            Raw PCM audio input file\n");
-    printf("  --wave <name>           Wave PCM audio input file\n");
+    printf("  --wave <name>           Wave PCM audio input file (BW64 S-ADM is detected from the sxml chunk)\n");
     printf("  --anc <name>            Raw ST 436 Ancillary data. Requires the --anc-const option or frame wrapped in KLV and the --klv option\n");
     printf("  --vbi <name>            Raw ST 436 Vertical Blanking Interval data. Requires the --vbi-const option or frame wrapped in KLV and the --klv option\n");
     printf("  --tt <manifest>         Manifest file containing Timed Text metadata\n");
-    printf("  --bw64 <name>           BW64 file (ITU-R BS.2088) carrying Serial ADM (S-ADM) in the sxml chunk\n");
     printf("\n\n");
     printf("Notes:\n");
     printf(" - filename pattern: Clip types producing a single output file may use a filename pattern with variables that get substituted\n");
@@ -4132,19 +4131,6 @@ int main(int argc, const char** argv)
             have_vbi = true;
             cmdln_index++;
         }
-        else if (strcmp(argv[cmdln_index], "--bw64") == 0)
-        {
-            if (cmdln_index + 1 >= argc)
-            {
-                usage(argv[0]);
-                fprintf(stderr, "Missing argument for input '%s'\n", argv[cmdln_index]);
-                return 1;
-            }
-            input.essence_type = SADM;
-            input.filename = argv[cmdln_index + 1];
-            inputs.push_back(input);
-            cmdln_index++;
-        }
         else if (strcmp(argv[cmdln_index], "--tt") == 0)
         {
             if (cmdln_index + 1 >= argc)
@@ -4315,16 +4301,25 @@ int main(int argc, const char** argv)
             if (input->essence_type == WAVE_PCM) {
                 if (input->is_wave) {
                     open_wave_reader(input);
-                    BMX_ASSERT(input->wave_reader->GetNumTracks() > 0);
+                    if (input->wave_reader->GetAdditionalChunk(WAVE_CHUNK_ID("sxml"))) {
+                        // S-ADM uses BW64's audio data with its own MGA frame parser.
+                        delete input->wave_reader;
+                        input->wave_reader = 0;
+                        input->essence_type = SADM;
+                        input->is_wave = false;
+                    } else {
+                        BMX_ASSERT(input->wave_reader->GetNumTracks() > 0);
 
-                    input->sampling_rate   = input->wave_reader->GetSamplingRate();
-                    input->bits_per_sample = input->wave_reader->GetQuantizationBits();
-                    input->channel_count   = input->wave_reader->GetNumTracks();
+                        input->sampling_rate   = input->wave_reader->GetSamplingRate();
+                        input->bits_per_sample = input->wave_reader->GetQuantizationBits();
+                        input->channel_count   = input->wave_reader->GetNumTracks();
+                        continue;
+                    }
                 } else {
                     if (!open_raw_reader(input))
                         throw false;
+                    continue;
                 }
-                continue;
             }
 
             // TODO: more parse friendly regression test essence data

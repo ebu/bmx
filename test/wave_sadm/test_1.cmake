@@ -11,21 +11,21 @@ endif()
 
 
 if(TEST_MODE STREQUAL "check")
-    set(output_file test_2.mxf)
-    set(output_info_file info_2.xml)
+    set(output_file test_1.mxf)
+    set(output_info_file info_1.xml)
 elseif(TEST_MODE STREQUAL "samples")
-    set(output_file ${BMX_TEST_SAMPLES_DIR}/test_2.mxf)
-    set(output_info_file ${BMX_TEST_SAMPLES_DIR}/info_2.xml)
+    set(output_file ${BMX_TEST_SAMPLES_DIR}/test_1.mxf)
+    set(output_info_file ${BMX_TEST_SAMPLES_DIR}/info_1.xml)
 else()
-    set(output_file test_2.mxf)
-    set(output_info_file ${TEST_SOURCE_DIR}/info_2.xml.bin)
+    set(output_file test_1.mxf)
+    set(output_info_file ${TEST_SOURCE_DIR}/info_1.xml.bin)
 endif()
 
 set(create_command ${RAW2BMX}
     --regtest-real
     -t op1a
     -o ${output_file}
-    --bw64 "${TEST_SOURCE_DIR}/test_2_bw64/test_2.wav"
+    --wave "${TEST_SOURCE_DIR}/test_1_sadm/test_1.wav"
 )
 
 set(read_command ${MXF2RAW}
@@ -47,7 +47,7 @@ run_test_a(
     ""
     "${read_command}"
     "${output_file}"
-    "test_2.md5"
-    "${output_info_file};info_2.xml.bin"
+    "test_1.md5"
+    "${output_info_file};info_1.xml.bin"
     ""
 )
