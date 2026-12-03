@@ -17,6 +17,7 @@ list(APPEND bmx_sources
     essence_parser/RDD36EssenceParser.cpp
     essence_parser/RawEssenceReader.cpp
     essence_parser/SADMEssenceParser.cpp
+    essence_parser/SADMFrameDeframer.cpp
     essence_parser/SoundConversion.cpp
     essence_parser/VC2EssenceParser.cpp
     essence_parser/VC3EssenceParser.cpp

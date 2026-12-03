@@ -2,6 +2,7 @@ list(APPEND bmx_sources
     wave/WaveBEXT.cpp
     wave/WaveCHNA.cpp
     wave/WaveChunk.cpp
+    wave/WaveBufferChunk.cpp
     wave/WaveFileChunk.cpp
     wave/WaveFileIO.cpp
     wave/WaveIO.cpp

@@ -31,6 +31,7 @@
 #include <cerrno>
 
 #include <bmx/essence_parser/BW64SADMEssenceSource.h>
+#include <bmx/essence_parser/SADMFrameDeframer.h>
 #include <bmx/BMXException.h>
 #include <bmx/Logging.h>
 
@@ -38,13 +39,9 @@ using namespace std;
 using namespace bmx;
 
 
-// S-ADM metadata payload format values (ST 2127-10 Table 2), matching the BW64
-// <sxml> fmtType (BS.2088 §7): 0 = uncompressed XML, 1 = gzip.
-#define SADM_FORMAT_XML   0x00
-#define SADM_FORMAT_GZIP  0x01
-
-// ST 2127-1 metadata section: single S-ADM payload beginning with a Tag.
-#define SADM_PAYLOAD_TAG  0x12
+// The S-ADM payload format values (SADM_FORMAT_XML/GZIP) and the metadata
+// payload tag (SADM_PAYLOAD_TAG) are shared with the demux/deframe side and are
+// defined in SADMFrameDeframer.h.
 
 
 static uint16_t get_uint16_le(const unsigned char *p)
