@@ -3026,7 +3026,8 @@ int main(int argc, const char** argv)
                             string filename;
                             const MXFSoundTrackInfo *sound_info = dynamic_cast<const MXFSoundTrackInfo*>(track_info);
                             if (sound_info && deinterleave && sound_info->channel_count > 1 &&
-                                sound_info->essence_type != MGA && sound_info->essence_type != MGA_SADM)
+                                sound_info->essence_type != MGA && sound_info->essence_type != MGA_SADM &&
+                                sound_info->essence_type != SADM)
                             {
                                 sound_buffer.Allocate(frame->GetSize()); // more than enough
                                 uint32_t c;

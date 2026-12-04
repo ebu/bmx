@@ -2,6 +2,7 @@ list(APPEND bmx_headers
     bmx/wave/WaveBEXT.h
     bmx/wave/WaveCHNA.h
     bmx/wave/WaveChunk.h
+    bmx/wave/WaveBufferChunk.h
     bmx/wave/WaveFileChunk.h
     bmx/wave/WaveFileIO.h
     bmx/wave/WaveIO.h

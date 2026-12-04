@@ -58,6 +58,9 @@
 #include <bmx/essence_parser/MPEG2AspectRatioFilter.h>
 #include <bmx/mxf_helper/RDD36MXFDescriptorHelper.h>
 #include <bmx/clip_writer/ClipWriter.h>
+#include <bmx/clip_writer/ClipWriterTrack.h>
+#include <bmx/essence_parser/SADMFrameDeframer.h>
+#include <bmx/wave/WaveBufferChunk.h>
 #include <bmx/as02/AS02PictureTrack.h>
 #include <bmx/wave/WaveFileIO.h>
 #include <bmx/wave/WaveChunk.h>
@@ -379,6 +382,107 @@ static void disable_tracks(MXFReader *reader, const set<size_t> &track_indexes,
             reader->GetTrackReader(i)->SetEnable(false);
         }
     }
+}
+
+// Reconstruct a BW64 WAVE file from an MXF S-ADM (MGA) sound track. The MGA
+// essence frames carry interleaved PCM audio plus an S-ADM metadata payload per
+// frame; this is the inverse of the mux path (BW64SADMEssenceSource): each frame
+// is deframed back into PCM (written to the <data> chunk) and its S-ADM payload
+// (reassembled into the <sxml> chunk). Adding an <sxml> chunk makes WaveWriter
+// emit a BW64 file. This is kept separate from the generic PCM transwrap loop,
+// whose deinterleave/block-align handling does not apply to MGA frames.
+static void transwrap_sadm_to_bw64(MXFReader *reader, size_t sadm_index, const string &output_name)
+{
+    const MXFSoundTrackInfo *sound_info =
+        dynamic_cast<const MXFSoundTrackInfo*>(reader->GetTrackReader(sadm_index)->GetTrackInfo());
+    BMX_ASSERT(sound_info);
+
+    uint32_t channel_count   = sound_info->channel_count;
+    Rational sampling_rate   = sound_info->sampling_rate;
+    uint32_t bits_per_sample = sound_info->bits_per_sample;
+    if (channel_count == 0 || bits_per_sample == 0) {
+        log_error("S-ADM track descriptor is missing channel count or bit depth; "
+                  "cannot reconstruct BW64\n");
+        throw false;
+    }
+    uint32_t block_align = channel_count * ((bits_per_sample + 7) / 8);
+
+    // Read only the S-ADM track.
+    size_t t;
+    for (t = 0; t < reader->GetNumTrackReaders(); t++)
+        reader->GetTrackReader(t)->SetEnable(t == sadm_index);
+    reader->SetEmptyFrames(false);
+    reader->SetReadLimits();
+
+    FrameBuffer *sadm_fb = reader->GetTrackReader(sadm_index)->GetFrameBuffer();
+
+    // Pass 1: deframe every MGA frame and rebuild the <sxml> chunk from the
+    // per-frame S-ADM payloads (the full chunk must be known before PrepareWrite,
+    // which writes it ahead of the <data> chunk).
+    SXMLChunkBuilder sxml_builder;
+    reader->Seek(0);
+    while (reader->Read(1) > 0) {
+        Frame *frame = reader->GetTrackReader(sadm_index)->GetFrameBuffer()->GetLastFrame(true);
+        if (!frame)
+            continue;
+        if (!frame->IsEmpty()) {
+            SADMDeframedFrame df;
+            if (!SADMFrameDeframer::Deframe(frame->GetBytes(), frame->GetSize(), &df)) {
+                delete frame;
+                log_error("Failed to parse S-ADM MGA frame during BW64 reconstruction\n");
+                throw false;
+            }
+            if (!sxml_builder.AddFrame(df.xml, df.xml_size, df.fmt_type, df.audio_size / block_align)) {
+                delete frame;
+                throw false;
+            }
+        }
+        delete frame;
+    }
+    if (sxml_builder.IsEmpty()) {
+        log_error("No S-ADM frames found in input track\n");
+        throw false;
+    }
+
+    // Adding an <sxml> chunk makes WaveWriter produce a BW64 file.
+    ClipWriter *clip = ClipWriter::OpenNewWaveClip(WaveFileIO::OpenNew(output_name.c_str()));
+    ClipWriterTrack *track = clip->CreateTrack(WAVE_PCM);
+    track->SetSamplingRate(sampling_rate);
+    track->SetQuantizationBits(bits_per_sample);
+    track->SetChannelCount(channel_count);
+
+    vector<unsigned char> sxml_data;
+    sxml_builder.GetChunkData(&sxml_data);
+    clip->AddWaveChunk(new WaveBufferChunk(WAVE_CHUNK_ID("sxml"), sxml_data), true);
+
+    clip->PrepareWrite();
+
+    // Pass 2: deframe again and stream the interleaved PCM audio. Drain any
+    // buffered frame left from pass 1 before rewinding so frame 0 is not skipped.
+    { Frame *f; while ((f = sadm_fb->GetLastFrame(true)) != 0) delete f; }
+    reader->Seek(0);
+    while (reader->Read(1) > 0) {
+        Frame *frame = reader->GetTrackReader(sadm_index)->GetFrameBuffer()->GetLastFrame(true);
+        if (!frame)
+            continue;
+        if (!frame->IsEmpty()) {
+            SADMDeframedFrame df;
+            if (!SADMFrameDeframer::Deframe(frame->GetBytes(), frame->GetSize(), &df)) {
+                delete frame;
+                throw false;
+            }
+            track->WriteSamples(df.audio, df.audio_size, df.audio_size / block_align);
+        }
+        delete frame;
+    }
+
+    clip->CompleteWrite();
+
+    log_info("Reconstructed BW64 S-ADM file '%s': %u channels, %d/%d Hz, %u-bit\n",
+             output_name.c_str(), channel_count,
+             sampling_rate.numerator, sampling_rate.denominator, bits_per_sample);
+
+    delete clip;
 }
 
 EssenceType process_assumed_essence_type(const MXFTrackInfo *input_track_info, EssenceType assume_d10_essence_type)
@@ -3088,6 +3192,31 @@ int main(int argc, const char** argv)
         }
 
         reader->SetEmptyFrames(true);
+
+        // S-ADM (MGA) sound essence is round-tripped back to a BW64 WAVE file via
+        // a dedicated path (the generic PCM transwrap loop does not understand MGA
+        // frames). Handle it here, before the generic track-support checks disable
+        // the unsupported-for-WAVE S-ADM track.
+        if (clip_type == CW_WAVE_CLIP_TYPE) {
+            size_t sadm_index = (size_t)(-1);
+            size_t t;
+            for (t = 0; t < reader->GetNumTrackReaders(); t++) {
+                EssenceType et = reader->GetTrackReader(t)->GetTrackInfo()->essence_type;
+                if (et == SADM || et == MGA_SADM) {
+                    sadm_index = t;
+                    break;
+                }
+            }
+            if (sadm_index != (size_t)(-1)) {
+                if (output_name[0] == '\0') {
+                    log_error("Output filename (-o) required for S-ADM to BW64 reconstruction\n");
+                    throw false;
+                }
+                transwrap_sadm_to_bw64(reader, sadm_index, output_name);
+                delete reader;
+                return 0;
+            }
+        }
 
         Rational frame_rate = reader->GetEditRate();
 

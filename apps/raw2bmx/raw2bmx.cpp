@@ -68,6 +68,8 @@
 #include <bmx/essence_parser/FilePatternEssenceSource.h>
 #include <bmx/essence_parser/D10RawEssenceReader.h>
 #include <bmx/essence_parser/MPEG2AspectRatioFilter.h>
+#include <bmx/essence_parser/SADMEssenceParser.h>
+#include <bmx/essence_parser/BW64SADMEssenceSource.h>
 #include <bmx/mxf_helper/RDD36MXFDescriptorHelper.h>
 #include <bmx/wave/WaveFileIO.h>
 #include <bmx/wave/WaveFileChunk.h>
@@ -155,6 +157,7 @@ struct RawInput
     RawEssenceReader *raw_reader;
     WaveReader *wave_reader;
     KLVEssenceReader *klv_reader;
+    BW64SADMEssenceSource *sadm_source;
     uint32_t channel_count;
     TimedTextManifestParser *timed_text_manifest;
 
@@ -287,7 +290,20 @@ static bool open_raw_reader(RawInput *input)
     EssenceSource *essence_source;
 
     BMX_ASSERT(input->filename || input->file_pattern);
-    if (input->filename) {
+    if (input->essence_type == SADM) {
+        // S-ADM / MGA input is a BW64 file (ITU-R BS.2088). The source parses
+        // the <sxml> and <data> chunks and presents an ST 2127-1 MGA frame
+        // bitstream to the RawEssenceReader / SADMEssenceParser pipeline.
+        BW64SADMEssenceSource *bw64_source = new BW64SADMEssenceSource();
+        if (!bw64_source->Open(input->filename)) {
+            log_error("Failed to open BW64 S-ADM input file '%s': %s\n",
+                    input->filename, bw64_source->GetStrError().c_str());
+            delete bw64_source;
+            return false;
+        }
+        input->sadm_source = bw64_source;
+        essence_source = bw64_source;
+    } else if (input->filename) {
         FileEssenceSource *file_source = new FileEssenceSource();
         if (!file_source->Open(input->filename, input->file_start_offset)) {
             log_error("Failed to open input file '%s' at start offset %" PRId64 ": %s\n",
@@ -398,6 +414,7 @@ static void init_input(RawInput *input)
     BMX_OPT_PROP_DEFAULT(input->component_depth, 8);
     input->bits_per_sample = 16;
     input->channel_count = 1;
+    input->sadm_source = 0;
     BMX_OPT_PROP_DEFAULT(input->ref_image_edit_rate, g_Null_Rational);
     BMX_OPT_PROP_DEFAULT(input->ref_audio_align_level, 0);
 }
@@ -854,7 +871,7 @@ static void usage(const char *cmd)
     printf("  --vc3_1080p_1259 <name> Raw VC3/DNxHD 1920x1080p 85 Mbps input file\n");
     printf("  --vc3_1080i_1260 <name> Raw VC3/DNxHD 1920x1080i 85 Mbps input file\n");
     printf("  --pcm <name>            Raw PCM audio input file\n");
-    printf("  --wave <name>           Wave PCM audio input file\n");
+    printf("  --wave <name>           Wave PCM audio input file (BW64 S-ADM is detected from the sxml chunk)\n");
     printf("  --anc <name>            Raw ST 436 Ancillary data. Requires the --anc-const option or frame wrapped in KLV and the --klv option\n");
     printf("  --vbi <name>            Raw ST 436 Vertical Blanking Interval data. Requires the --vbi-const option or frame wrapped in KLV and the --klv option\n");
     printf("  --tt <manifest>         Manifest file containing Timed Text metadata\n");
@@ -4284,16 +4301,25 @@ int main(int argc, const char** argv)
             if (input->essence_type == WAVE_PCM) {
                 if (input->is_wave) {
                     open_wave_reader(input);
-                    BMX_ASSERT(input->wave_reader->GetNumTracks() > 0);
+                    if (input->wave_reader->GetAdditionalChunk(WAVE_CHUNK_ID("sxml"))) {
+                        // S-ADM uses BW64's audio data with its own MGA frame parser.
+                        delete input->wave_reader;
+                        input->wave_reader = 0;
+                        input->essence_type = SADM;
+                        input->is_wave = false;
+                    } else {
+                        BMX_ASSERT(input->wave_reader->GetNumTracks() > 0);
 
-                    input->sampling_rate   = input->wave_reader->GetSamplingRate();
-                    input->bits_per_sample = input->wave_reader->GetQuantizationBits();
-                    input->channel_count   = input->wave_reader->GetNumTracks();
+                        input->sampling_rate   = input->wave_reader->GetSamplingRate();
+                        input->bits_per_sample = input->wave_reader->GetQuantizationBits();
+                        input->channel_count   = input->wave_reader->GetNumTracks();
+                        continue;
+                    }
                 } else {
                     if (!open_raw_reader(input))
                         throw false;
+                    continue;
                 }
-                continue;
             }
 
             // TODO: more parse friendly regression test essence data
@@ -4748,6 +4774,35 @@ int main(int argc, const char** argv)
                     // TODO: other parameters?
                 }
             }
+            else if (input->essence_type == SADM)
+            {
+                // Audio format comes from the BW64 <fmt > chunk (authoritative);
+                // the S-ADM frame rate is sampleRate / samplesPerFrame.
+                BMX_ASSERT(input->sadm_source);
+                uint32_t sample_rate    = input->sadm_source->GetSamplingRate();
+                uint32_t samples_frame  = input->sadm_source->GetSamplesPerFrame();
+
+                input->channel_count   = input->sadm_source->GetChannelCount();
+                input->sampling_rate.numerator   = (int32_t)sample_rate;
+                input->sampling_rate.denominator = 1;
+                input->bits_per_sample = input->sadm_source->GetBitsPerSample();
+
+                if (!frame_rate_set) {
+                    if (samples_frame > 0 && sample_rate % samples_frame == 0) {
+                        frame_rate.numerator   = (int32_t)(sample_rate / samples_frame);
+                        frame_rate.denominator = 1;
+                    } else if (samples_frame > 0) {
+                        frame_rate.numerator   = (int32_t)sample_rate;
+                        frame_rate.denominator = (int32_t)samples_frame;
+                    } else {
+                        log_warn("BW64 S-ADM has no samples-per-frame; using default frame rate %d/%d\n",
+                                 frame_rate.numerator, frame_rate.denominator);
+                    }
+                }
+
+                log_info("BW64 S-ADM: %u channels, %u Hz, %u-bit, %u samples/frame\n",
+                         input->channel_count, sample_rate, input->bits_per_sample, samples_frame);
+            }
         }
 
 
@@ -4826,6 +4881,8 @@ int main(int argc, const char** argv)
                 continue;
 
             if (input->essence_type == WAVE_PCM) {
+                have_sound = true;
+            } else if (input->essence_type == SADM) {
                 have_sound = true;
             } else if (input->essence_type != TIMED_TEXT) {  // timed text is in a separate container
                 sound_only_container = false;
@@ -5639,6 +5696,11 @@ int main(int argc, const char** argv)
                 case TIMED_TEXT:
                     clip_track->SetTimedTextSource(input->timed_text_manifest);
                     break;
+                case SADM:
+                    clip_track->SetSamplingRate(output_sound_info->sampling_rate);
+                    clip_track->SetQuantizationBits(output_sound_info->bits_per_sample);
+                    clip_track->SetChannelCount(input->channel_count);
+                    break;
                 default:
                     BMX_ASSERT(false);
             }
@@ -5912,6 +5974,23 @@ int main(int argc, const char** argv)
                     break;
                 case TIMED_TEXT:
                     break;
+                case SADM:
+                {
+                    input->sample_sequence[0] = 1;
+                    input->sample_sequence_size = 1;
+                    SADMEssenceParser *sadm_parser = new SADMEssenceParser();
+                    // Frame sizing does not need the S-ADM XML; supplying the
+                    // audio format lets compressed payloads be sized without
+                    // being decompressed.
+                    if (input->sadm_source) {
+                        sadm_parser->SetAudioInfo(input->sadm_source->GetChannelCount(),
+                                                  input->sampling_rate,
+                                                  input->sadm_source->GetBitsPerSample());
+                    }
+                    input->raw_reader->SetEssenceParser(sadm_parser);
+                    input->raw_reader->SetCheckMaxSampleSize(100000000);
+                    break;
+                }
                 default:
                     BMX_ASSERT(false);
             }

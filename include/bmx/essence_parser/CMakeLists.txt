@@ -20,6 +20,9 @@ list(APPEND bmx_headers
     bmx/essence_parser/VC2EssenceParser.h
     bmx/essence_parser/VC3EssenceParser.h
     bmx/essence_parser/JXSEssenceParser.h
+    bmx/essence_parser/SADMEssenceParser.h
+    bmx/essence_parser/SADMFrameDeframer.h
+    bmx/essence_parser/BW64SADMEssenceSource.h
 )
 
 set(bmx_headers ${bmx_headers} PARENT_SCOPE)

@@ -17,6 +17,7 @@ list(APPEND bmx_sources
     mxf_helper/MXFMCALabelHelper.cpp
     mxf_helper/PictureMXFDescriptorHelper.cpp
     mxf_helper/RDD36MXFDescriptorHelper.cpp
+    mxf_helper/SADMDescriptorHelper.cpp
     mxf_helper/SoundMXFDescriptorHelper.cpp
     mxf_helper/TimedTextMXFDescriptorHelper.cpp
     mxf_helper/TimedTextMXFResourceProvider.cpp
